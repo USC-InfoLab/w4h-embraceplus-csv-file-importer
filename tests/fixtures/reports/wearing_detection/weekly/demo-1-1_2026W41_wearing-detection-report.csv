@@ -1,0 +1,3 @@
+participant_full_id,date_utc,weekday,device_worn_correctly_min,device_not_worn_correctly_min,device_not_recording_min,status,monitoring_start_date_utc,monitoring_end_date_utc
+demo-1-1-P001,2026-10-08,THU,1250,155,35,monitoring,2026-10-01,
+demo-1-1-P001,2026-10-09,FRI,1180,200,60,monitoring,2026-10-01,

@@ -1,0 +1,2 @@
+participant_full_id,device_sn,date,weekday,time_in_bed_start_time_unix,time_in_bed_start_time_iso,time_in_bed_stop_time_unix,time_in_bed_stop_time_iso,sleep_onset_latency_min,total_sleep_time_min,wake_after_sleep_onset_min,time_in_bed_duration_min,interruptions_count,wake_bouts,sleep_efficiency_percentage,sleep_fragmentation_percentage
+demo-1-1-P001,SN0001,2026-10-08,THU,1791323728,2026-10-07T23:15:28+02:00,1791359848,2026-10-08T09:17:28+02:00,40,536,26,602,2,15,0.89,0.23

@@ -17,7 +17,7 @@ Repo: **`w4h-embraceplus-csv-file-importer`**. CLI: `w4h-embraceplus-csv-file-im
 | Device | **EmbracePlus** | Empatica **E4** |
 | Source | Empatica Cloud / S3 dump | E4 Connect ZIP or headered research CSVs |
 | Files | Headered `*_eda.csv`, `*_pulse-rate.csv`, … under `aggregated_per_minute` | Headerless `ACC.csv` (unix t0 + Hz) |
-| Raw high-rate | Avro (`raw_data/`) — **not imported yet** | E4 Connect channel CSVs |
+| Raw recordings | Avro (`raw_data/`): heartbeat times, EDA, temperature, steps and tags load; pulse wave, accelerometer and gyroscope do not | E4 Connect channel CSVs |
 
 How people get these files: Empatica shares S3 access keys; you sync `v2/<org>/<study>/<site>/`. That layout is the standard Cloud hierarchy, not a rearranged export.
 
@@ -36,7 +36,11 @@ participant_data/
 
 `--data-dir` can be the site folder, `participant_data`, or a single `aggregated_per_minute` folder. Same biomarker across **days and participants** becomes **one** table (e.g. every `*_eda.csv` → `embrace_eda`). Rows are keyed by `participant_full_id` + `timestamp_iso`. Sampling interval is 1 minute.
 
-`reports/` and `digital_biomarkers/raw_data/*.avro` are ignored.
+**Reports** (`reports/<type>/<weekly|daily>/…-report.csv`) load too, one table per report: `report_wearing_detection` (minutes worn per day), `report_sleep`, `report_actigraphy`, `report_health_metrics`, `report_gait_features`, `report_extended_actigraphy`, `report_seizure`, `report_autonomic_arousal`, `report_6mwt`. Daily reports use their date as the time axis; event reports use the event time.
+
+**Raw Avro** (`<participant>/raw_data/v6/*.avro`, one file per ~30 minutes of wear) is optional in the app (a checkbox, with the upload size; one load is at most 1 GB). From each file the importer writes the slow streams to `_w4h_raw/raw_*.csv` next to the data and loads them: `raw_eda`, `raw_temperature`, `raw_steps`, `raw_systolic_peaks` (beat time plus `ibi_ms`, the interval to the previous beat in the same file) and `raw_tags`. It prints how many pulse wave, accelerometer and gyroscope samples it left out; at tens of samples per second those are millions of rows per participant per day.
+
+`metadata/` (settings changes, demographics) is not loaded.
 
 ## Several subjects / new days / reimport
 
@@ -63,7 +67,7 @@ Do not commit real Cloud downloads. `tests/fixtures/` is a tiny synthetic tree w
 
 ## How it works
 
-1. **Files** — In **Select importer…**, drop the Cloud zips (one for the site, or one per participant) or choose the unzipped `participant_data` folder. Every day and participant in that drop loads into the one dataset. The importer opens the zips and keeps the per-minute CSVs. Avro and reports are ignored. **Load example** uses the tiny fixtures in [`contribution.yaml`](contribution.yaml), not your export.
+1. **Files** — In **Select importer…**, drop the Cloud zips (one for the site, or one per participant) or choose the unzipped `participant_data` folder. Every day and participant in that drop loads into the one dataset. The importer opens the zips and keeps the per-minute CSVs, the reports and (if ticked) the raw Avro files. **Load example** uses the tiny fixtures in [`contribution.yaml`](contribution.yaml), not your export.
 2. **Plan** — profiles locally, GeoMTS mapping, six checks, writes `manifest.yaml` when you pass `--data-dir`.
 3. **Import** — 500-row chunks to `csv-batch` with `table_prefix: "embrace"`. `@@PROGRESS@@` lines for the in-app bar.
 

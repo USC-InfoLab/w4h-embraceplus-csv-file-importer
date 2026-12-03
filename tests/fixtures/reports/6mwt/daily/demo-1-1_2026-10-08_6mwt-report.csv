@@ -1,0 +1,2 @@
+participant_full_id,device_sn,timezone_offset_s,6mwt_start_time_unix,6mwt_start_time_iso,6mwt_stop_time_unix,6mwt_stop_time_iso,6mwt_steps,6mwt_gait_speed_mps,6mwt_distance_m,6mwt_PR_bpm
+demo-1-1-P001,SN0001,7200,1791362128,2026-10-08T10:15:28+02:00,1791362488,2026-10-08T10:21:28+02:00,642,1.23,450,59

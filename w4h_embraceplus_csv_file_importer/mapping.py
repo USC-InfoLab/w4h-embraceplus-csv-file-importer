@@ -1,5 +1,6 @@
 """Build a GeoMTS mapping manifest from local CSV profiles — no API call."""
 
+import os
 import re
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from .shapes import (
     discover_csv_files,
     matched_shape,
     parse_cloud_filename,
+    parse_report_filename,
+    raw_slug,
+    report_time_column,
 )
 
 _SUBJECT_RE = re.compile(r"\b(id|subject|participant|patient)([_-]?id)?\b", re.I)
@@ -28,6 +32,12 @@ _TIME_CANON = {"timestamp", "datetime", "timestampiso"}
 
 
 def slug_from_filename(name: str) -> str:
+    report = parse_report_filename(name)
+    if report:
+        return report["slug"]
+    raw = raw_slug(name)
+    if raw:
+        return raw
     parsed = parse_cloud_filename(name)
     if parsed:
         return parsed["slug"]
@@ -128,8 +138,19 @@ def build_signal(profile: dict) -> dict:
     )
     full_ts = iso or (ts_typed[0] if len(ts_typed) == 1 else None)
 
+    shape = matched_shape(profile["headers"], profile["name"])
+    forced = report_time_column(shape)
+    forced_col = next((h for h in names if canon_of.get(h) == forced), None) if forced else None
+
     time = None
-    if iso:
+    if forced_col:
+        time = {"column": forced_col}
+        if type_of[forced_col] not in ("date", "timestamp"):
+            next(c for c in columns if c["name"] == forced_col)["type"] = (
+                "date" if forced.startswith("date") else "timestamp"
+            )
+            type_of[forced_col] = next(c for c in columns if c["name"] == forced_col)["type"]
+    elif iso:
         time = {"column": iso, "zone": "UTC"}  # EmbracePlus ISO times are UTC (trailing Z)
         next(c for c in columns if c["name"] == iso)["type"] = "timestamp"
     elif date_col and time_col:
@@ -159,6 +180,8 @@ def build_signal(profile: dict) -> dict:
             if c["name"] not in used
             and c["type"] in _NUMERIC
             and canon_of.get(c["name"]) not in NOT_VALUES
+            # Report event times also come as Unix seconds; the ISO column is the time axis.
+            and not canon_of.get(c["name"], "").endswith("unix")
         ]
     )
 
@@ -178,10 +201,46 @@ def build_signal(profile: dict) -> dict:
     }
     if injected:
         signal["subject_from_file"] = True
-    shape = matched_shape(profile["headers"], profile["name"])
     if shape:
         signal["matched_shape"] = shape
     return signal
+
+
+DEVICE_LABEL = "Empatica EmbracePlus Cloud"
+EXPECTED_FILES = (
+    "per-minute biomarker CSVs such as …_eda.csv or …_pulse-rate.csv under aggregated_per_minute, "
+    "report CSVs such as …_sleep-report.csv, or raw .avro recordings"
+)
+
+
+class UnrecognizedFilesError(ValueError):
+    """None of the files look like this importer's format: nothing is loaded."""
+
+
+def check_recognized(manifest: dict) -> list[str]:
+    """Sanity check that the files are Empatica EmbracePlus Cloud files before anything is loaded.
+
+    A file is recognized when it matches one of this importer's known shapes.
+    If none is, refuse (the wrong importer was probably chosen). If only some are,
+    warn and list the others; they get the generic mapping.
+    Set W4H_ALLOW_UNRECOGNIZED=1 to load unrecognized files anyway (CLI only).
+    """
+    unknown = [sig["file"] for sig in manifest.get("signals", []) if not (bool(sig.get("matched_shape")))]
+    if not unknown:
+        return []
+    if os.environ.get("W4H_ALLOW_UNRECOGNIZED", "").strip() in ("1", "true", "yes"):
+        return unknown
+    shown = ", ".join(unknown[:5]) + (f" and {len(unknown) - 5} more" if len(unknown) > 5 else "")
+    if len(unknown) == len(manifest.get("signals", [])):
+        raise UnrecognizedFilesError(
+            f"None of these files look like {DEVICE_LABEL} files (expected {EXPECTED_FILES}). "
+            f"Nothing was loaded. Check that you chose the right importer. Files: {shown}"
+        )
+    print(
+        f"WARNING: {len(unknown)} file(s) do not look like {DEVICE_LABEL} files and get a generic mapping: {shown}",
+        flush=True,
+    )
+    return unknown
 
 
 def build_manifest(profiles: list[dict]) -> dict:
@@ -200,6 +259,7 @@ def build_manifest(profiles: list[dict]) -> dict:
         signals.append(sig)
     manifest = {"vendor": VENDOR, "format": "csv", "version": "1.0.0", "signals": signals}
     apply_catalog(manifest)
+    check_recognized(manifest)
     return manifest
 
 
@@ -231,8 +291,11 @@ def plan_directory(data_dir: Path) -> dict:
     """Profile Cloud per-minute CSVs under data_dir (nested dump, flat folder, or zips)."""
     from .archive import expand_zips
 
+    from .raw_avro import convert_avro_tree
+
     data_dir = Path(data_dir)
     expand_zips(data_dir)
+    convert_avro_tree(data_dir)
     csv_files = discover_csv_files(data_dir)
     if not csv_files:
         raise FileNotFoundError(f"No EmbracePlus biomarker .csv files found in {data_dir}")

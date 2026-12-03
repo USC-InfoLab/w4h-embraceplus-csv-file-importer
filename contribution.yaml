@@ -31,17 +31,41 @@ inputs:
   - key: files
     type: files
     required: false
-    summary: Empatica EmbracePlus Cloud dump (not the E4). Choose one zip for the whole site, one zip per participant (select them all at once), or the unzipped participant_data folder.
-    note: Every participant and day loads into {dataset}. Pulse rate, EDA, temperature, and the other per-minute biomarkers each become one table. Avro files and reports are ignored. The command line is optional.
+    # What the files are (shown under Recognized). Packaging (zip vs folder) stays in the drop zone.
+    summary: Empatica EmbracePlus Cloud download (not the E4) with per-minute biomarkers, reports and raw recordings.
+    note: Every participant and day loads into {dataset}. Pulse rate, EDA, temperature and the other per-minute biomarkers each become one table, and so does each Empatica report (wear time, sleep, activity and the rest).
     drop_label: Drop zip files or a folder
     files_button: Choose zip files
     folder_button: Choose folder
     accept:
       - csv
       - zip
-    include: aggregated_per_minute/
+      - avro
+    include:
+      - aggregated_per_minute/
+      - reports/
+    # Select importer suggests this importer for dropped files that match (w4h-app importerDetect.js).
+    # The importer still checks the files itself (mapping.check_recognized).
+    keywords: [embrace, embraceplus, embrace plus]
     detect:
       - participant_data/
       - aggregated_per_minute/
-    ignored: Avro and reports are not loaded.
+      - reports/
+      - raw_data/
+      - "*.avro"
+    detect_headers:
+      - timestamp_iso,participant_full_id
+      - participant_full_id,device_sn
+    ignored: Site metadata is not loaded.
+    # Shown when files are dropped: what is not loaded, and why, in plain words.
+    ignored_files:
+      - match: metadata/
+        label: Site metadata (CSV)
+        why: Changes to each participant's settings and, if your study collects it, demographics. Not loaded.
+    # Loaded only if the person ticks them (they are large); shown with their total size.
+    optional_files:
+      - match: ["*.avro"]
+        label: Raw sensor recordings (Avro)
+        why: The watch's raw recordings, one file for about every 30 minutes of wear (Avro is a compressed file format). The files above already give one value per minute. Ticking this adds the full-speed versions of five signals, each in its own table — every heartbeat (with the time between beats), skin conductance (EDA, 4 values a second), skin temperature, steps and button presses. The pulse wave, accelerometer and gyroscope in these files are not loaded; they are millions of values per participant per day.
+    outside_include: Only the per-minute biomarker files (under aggregated_per_minute) and the reports are loaded.
     empty: Drop the zip files, or choose the folder that contains the biomarker CSVs.

@@ -6,7 +6,9 @@ Importer module for **user-supplied Empatica EmbracePlus Cloud CSV files** (note
 - Do not add direct Postgres / `to_sql` paths; use the W4H API (`POST /datasets/:id/import/csv-batch`).
 - The module owns its mapping logic (`profile.py`, `mapping.py`, `reconcile.py`, `catalog.py`, `shapes.py`). Do not call any W4H API route except `csv-batch` and `GET /datasets` (notebook picker).
 - Recurse Cloud trees; group same-biomarker files across days into one signal (`files:`). Do not flatten the dump in git.
-- Official E4 Connect (unix t0 + Hz, no header) and EmbracePlus **Avro** raw (`digital_biomarkers/raw_data`) are out of scope here.
+- Official E4 Connect (unix t0 + Hz, no header) is out of scope here.
+- Also loads Empatica **reports** (`reports/<type>/<weekly|daily>/*-report.csv`, one `report_<type>` table each; time axis per report in `shapes.REPORT_SHAPES`) and the **slow raw streams** from Avro (`raw_avro.py`: EDA, temperature, steps, systolic peaks with `ibi_ms`, tags → `_w4h_raw/raw_*.csv`, then the CSV path). **BVP, accelerometer and gyroscope are counted, never loaded** (millions of rows per participant-day); loading them needs a size check, a choice, and a bulk path first (MVP D-39).
+- `_w4h_raw/` is generated at plan time next to the data and is git-ignored. Avro field names follow the manual's Python example (v6); `enrollment` keys are a guess, so the participant falls back to the folder's per-minute CSVs, then the file name.
 - Every `csv-batch` payload sends `table_prefix: "embrace"` (`config.TABLE_PREFIX`) — do not drop it.
 - Progress: keep printing `@@PROGRESS@@ {json}` lines (contribution-runner.js parses them).
 - Tests: `pytest tests/ -q -m "not integration"`. `contribution.yaml` is the test contract. `-m integration` tests need a running w4h-api.

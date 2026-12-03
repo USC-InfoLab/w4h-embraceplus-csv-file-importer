@@ -1,7 +1,9 @@
 """Open Empatica Cloud zips onto the same tree the CSV planner already reads.
 
 A PI may hand over one zip for the site or one zip per participant. Both use the
-S3 layout. Avro and other non-CSV members stay inside the archive.
+S3 layout. CSVs (per-minute biomarkers, reports) and raw .avro recordings are
+extracted, CSVs first, so a size limit never drops the per-minute data for Avro.
+Other members stay inside the archive.
 """
 
 import os
@@ -9,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 MAX_MEMBER_BYTES = 200 * 1024 * 1024
-MAX_TOTAL_BYTES = 1024 ** 3
+MAX_TOTAL_BYTES = 10 * 1024 ** 3
 MAX_MEMBERS = 10000
 
 
@@ -22,7 +24,7 @@ def _safe_csv_member(name: str) -> Path | None:
         return None
     if any(part in (".", "..") or part.startswith(".") for part in parts):
         return None
-    if not parts[-1].lower().endswith(".csv"):
+    if not parts[-1].lower().endswith((".csv", ".avro")):
         return None
     return Path(*parts)
 
@@ -40,7 +42,10 @@ def expand_zips(data_dir: Path) -> int:
             print(f"skip {zpath.name}: not a zip file")
             continue
         with archive:
-            for info in archive.infolist():
+            members = sorted(
+                archive.infolist(), key=lambda i: not i.filename.lower().endswith(".csv")
+            )
+            for info in members:
                 if info.is_dir():
                     continue
                 rel = _safe_csv_member(info.filename)
@@ -70,5 +75,5 @@ def expand_zips(data_dir: Path) -> int:
                 extracted += 1
         print(f"expanded {zpath.name}")
     if extracted:
-        print(f"expanded {extracted} CSV files from zip")
+        print(f"expanded {extracted} CSV and Avro files from zip")
     return extracted

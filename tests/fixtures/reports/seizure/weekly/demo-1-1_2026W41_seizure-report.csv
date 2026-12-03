@@ -1,0 +1,2 @@
+participant_full_id,device_sn,seizure_time_unix,seizure_time_iso,type
+demo-1-1-P001,SN0001,1791389513,2026-10-08T18:31:53+02:00,convulsive

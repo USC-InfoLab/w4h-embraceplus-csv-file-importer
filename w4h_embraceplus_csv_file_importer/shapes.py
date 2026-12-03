@@ -115,6 +115,60 @@ _CLOUD_NAME = re.compile(
 )
 
 
+# Empatica reports: ``reports/<type>/<weekly|daily>/ORG-STUDY-SITE_2021W02_sleep-report.csv``
+# (daily: ``..._2021-01-14_6mwt-report.csv``). One row per participant per day, or per event.
+_REPORT_NAME = re.compile(
+    r"^(?P<prefix>.+)_(?P<period>\d{4}W\d{2}|\d{4}-\d{2}-\d{2})_(?P<report>[a-z0-9-]+)-report\.csv$",
+    re.I,
+)
+
+# report → distinctive columns (canonical) and the column that is the time axis.
+REPORT_SHAPES: dict[str, dict] = {
+    "wearing_detection": {"any": {"deviceworncorrectlymin"}, "time": "dateutc"},
+    "sleep": {"any": {"totalsleeptimemin", "sleepefficiencypercentage"}, "time": "date"},
+    "actigraphy": {"any": {"dailysteps", "pasedentarymin"}, "time": "date"},
+    "health_metrics": {"any": {"pulseratemeanbpm", "temperaturemeancelsius"}, "time": "date"},
+    "gait_features": {"any": {"gaitspeed95thcentilemps", "dailywalkingbouts"}, "time": "date"},
+    "extended_actigraphy": {"any": {"distancekm", "calorieskcal"}, "time": "date"},
+    "seizure": {"any": {"seizuretimeiso"}, "time": "seizuretimeiso"},
+    "autonomic_arousal": {"any": {"autonomicarousalpeaktimeiso"}, "time": "autonomicarousalpeaktimeiso"},
+    "6mwt": {"any": {"6mwtstarttimeiso"}, "time": "6mwtstarttimeiso"},
+}
+
+# Slow raw streams written from Avro by raw_avro.py into ``_w4h_raw/<stream>.csv``.
+RAW_DIR = "_w4h_raw"
+RAW_SHAPES = {
+    "raw_eda": {"edausiemens"},
+    "raw_temperature": {"temperaturecelsius"},
+    "raw_steps": {"steps"},
+    "raw_systolic_peaks": {"ibims"},
+    "raw_tags": {"tag"},
+}
+
+
+def parse_report_filename(name: str) -> dict | None:
+    """``ORG-STUDY-SITE_2021W02_sleep-report.csv`` → {"report": "sleep", "slug": "report_sleep"}."""
+    m = _REPORT_NAME.match(Path(name).name)
+    if not m:
+        return None
+    report = re.sub(r"[^a-z0-9]+", "_", m.group("report").lower()).strip("_")
+    return {"report": report, "period": m.group("period"), "slug": f"report_{report}"}
+
+
+def raw_slug(name: str) -> str | None:
+    """``_w4h_raw/raw_eda.csv`` → ``raw_eda``."""
+    path = Path(name)
+    if path.parent.name != RAW_DIR:
+        return None
+    return path.stem if path.stem in RAW_SHAPES else None
+
+
+def report_time_column(shape: str | None) -> str | None:
+    if not shape or not shape.startswith("embrace_report_"):
+        return None
+    return (REPORT_SHAPES.get(shape[len("embrace_report_"):]) or {}).get("time")
+
+
 def canonicalize_header(header: str) -> str:
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(header or ""))
     return re.sub(r"[^a-z0-9]+", "", spaced.lower())
@@ -122,6 +176,8 @@ def canonicalize_header(header: str) -> str:
 
 def parse_cloud_filename(name: str) -> dict | None:
     """Parse ``1-1-P001_2026-10-08_eda.csv``. None if the name is not Cloud-style."""
+    if parse_report_filename(name):
+        return None
     m = _CLOUD_NAME.match(Path(name).name)
     if not m:
         return None
@@ -137,8 +193,17 @@ def parse_cloud_filename(name: str) -> dict | None:
 
 
 def matched_shape(headers: list[str], filename: str | None = None) -> str | None:
-    """Core Cloud headers plus a distinctive biomarker column."""
+    """Core Cloud headers plus a distinctive biomarker column; reports and raw streams by name."""
     canon = {canonicalize_header(h) for h in headers}
+    report = parse_report_filename(filename or "")
+    if report:
+        spec = REPORT_SHAPES.get(report["report"])
+        if spec and "participantfullid" in canon and spec["any"] & canon:
+            return f"embrace_{report['slug']}"
+        return None
+    raw = raw_slug(filename or "")
+    if raw:
+        return f"embrace_{raw}" if RAW_SHAPES[raw] & canon and "participantfullid" in canon else None
     if sum(1 for c in CORE if c in canon) / len(CORE) < SHAPE_MIN_OVERLAP:
         parsed = parse_cloud_filename(filename or "")
         if parsed:
@@ -167,11 +232,14 @@ def keep_row(headers: list[str], cells: list[str]) -> bool:
 
 
 def discover_csv_files(data_dir) -> list[Path]:
-    """Cloud ``aggregated_per_minute`` trees, else Cloud-named CSVs, else top-level ``*.csv``."""
+    """Cloud tree (per-minute CSVs, reports, raw streams converted from Avro), else
+    Cloud-named CSVs, else top-level ``*.csv``."""
     root = Path(data_dir)
     nested = sorted(root.rglob("aggregated_per_minute/*.csv"))
-    if nested:
-        return nested
+    reports = sorted(p for p in root.rglob("reports/**/*.csv") if parse_report_filename(p.name))
+    raw = sorted(p for p in (root / RAW_DIR).glob("*.csv") if raw_slug(f"{RAW_DIR}/{p.name}"))
+    if nested or reports or raw:
+        return [*nested, *reports, *raw]
     named = sorted(
         p for p in root.rglob("*.csv") if parse_cloud_filename(p.name) and p.name != "manifest.yaml"
     )

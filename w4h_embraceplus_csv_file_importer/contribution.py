@@ -29,7 +29,8 @@ def _fixture_paths(spec: dict, root: Path) -> list[Path]:
                 candidate = root / rel
             paths.append(candidate.resolve())
     else:
-        paths = sorted(folder.rglob("*.csv"))
+        # _w4h_raw holds CSVs converted from Avro at plan time, not sample files.
+        paths = sorted(p for p in folder.rglob("*.csv") if "_w4h_raw" not in p.parts)
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
         raise FileNotFoundError("Fixture CSVs not found:\n  " + "\n  ".join(missing))

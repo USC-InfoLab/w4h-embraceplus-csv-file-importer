@@ -16,7 +16,7 @@ from .config import dataset_id as env_dataset_id
 from .contribution import live_sample_paths
 from .csv_import import import_all, import_signal
 from .manifest import load_manifest, signal_by_slug, write_manifest, write_plan
-from .mapping import plan_directory, plan_files
+from .mapping import UnrecognizedFilesError, plan_directory, plan_files
 from .reconcile import reconcile_manifest
 
 
@@ -57,10 +57,16 @@ def _resolve_sources(args) -> tuple[Path, dict, bool]:
     print(f"Using live sample from contribution.yaml ({source}):")
     for p in paths:
         print(f"  {p}")
-    return root, plan_files(paths, data_dir=root), False
+    # The sample includes a raw Avro file: load its slow streams like a real drop does.
+    from .raw_avro import convert_avro_tree
+    from .shapes import RAW_DIR
+
+    convert_avro_tree(root)
+    raw = sorted((root / RAW_DIR).glob("*.csv"))
+    return root, plan_files([*paths, *raw], data_dir=root), False
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Import EmbracePlus Cloud biomarker CSVs into W4H (API key from .env or in-app Run)"
     )
@@ -130,6 +136,15 @@ def main(argv: list[str] | None = None) -> int:
     r = import_signal(client, args.dataset_id, signal, data_dir, mode="append", csv_path=csv_path)
     print(f"sync {r['signal']}: inserted={r['inserted']} skipped={r['skipped']}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except UnrecognizedFilesError as e:
+        # Wrong importer for these files: say so plainly (shown in the in-app run log).
+        print(f"ERROR {e}", flush=True)
+        return 2
 
 
 if __name__ == "__main__":

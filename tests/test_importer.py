@@ -35,12 +35,12 @@ def test_infer_type():
     assert infer_type(["1728360000000"]) == "bigint"
 
 
-def test_plan_directory_reads_participant_zips(tmp_path):
+def test_plan_directory_reads_participant_zips(tmp_path, capsys):
     import zipfile
 
     first = tmp_path / "participant-a.zip"
     second = tmp_path / "participant-b.zip"
-    csvs = sorted(FIXTURES.rglob("*.csv"))
+    csvs = sorted(FIXTURES.rglob("aggregated_per_minute/*.csv"))
     with zipfile.ZipFile(first, "w") as archive:
         archive.write(csvs[0], csvs[0].relative_to(FIXTURES).as_posix())
         archive.writestr("participant_data/2026-10-08/P001-SN0001/digital_biomarkers/raw_data/x.avro", b"avro")
@@ -50,7 +50,9 @@ def test_plan_directory_reads_participant_zips(tmp_path):
             archive.write(csv, csv.relative_to(FIXTURES).as_posix())
     manifest = plan_directory(tmp_path)
     assert {s["slug"] for s in manifest["signals"]} == {"eda", "pulse_rate", "temperature"}
-    assert not list(tmp_path.rglob("*.avro"))
+    # Raw .avro members are extracted too; this one is not real Avro, so it is skipped and said so.
+    assert len(list(tmp_path.rglob("*.avro"))) == 1
+    assert "raw Avro: skipped x.avro" in capsys.readouterr().out
     assert len(list(tmp_path.rglob("aggregated_per_minute/*.csv"))) == 4
     assert not (tmp_path.parent / "evil.csv").exists()
 
@@ -97,7 +99,11 @@ def test_plan_command_writes_manifest(tmp_path):
     shutil.copytree(FIXTURES, dest)
     assert main(["plan", "--data-dir", str(dest)]) == 0
     manifest = load_manifest(dest)
-    assert {s["slug"] for s in manifest["signals"]} == {"eda", "pulse_rate", "temperature"}
+    assert {s["slug"] for s in manifest["signals"]} == {
+        "eda", "pulse_rate", "temperature",
+        "report_wearing_detection", "report_sleep", "report_seizure", "report_6mwt",
+        "raw_eda", "raw_temperature", "raw_steps", "raw_systolic_peaks", "raw_tags",
+    }
 
 
 def test_import_chunks_prefix(tmp_path):

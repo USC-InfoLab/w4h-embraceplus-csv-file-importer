@@ -30,6 +30,10 @@ def test_automated_sample_is_tiny_in_repo_fixtures():
         "1-1-P001_2026-10-08_pulse-rate.csv",
         "1-1-P001_2026-10-08_temperature.csv",
         "1-1-P001_2026-10-09_eda.csv",
+        "demo-1-1_2026W41_wearing-detection-report.csv",
+        "demo-1-1_2026W41_sleep-report.csv",
+        "demo-1-1_2026W41_seizure-report.csv",
+        "demo-1-1_2026-10-08_6mwt-report.csv",
     }
     assert all(p.is_file() and REPO_ROOT / "tests" / "fixtures" in p.parents for p in paths)
     assert all(p.stat().st_size < 2000 for p in paths)
@@ -41,7 +45,10 @@ def test_live_sample_plans_without_mapping_errors():
     manifest = plan_files(paths, data_dir=root)
     review = reconcile_manifest(manifest)
     assert review["errors"] == []
-    assert {s["slug"] for s in manifest["signals"]} == {"eda", "pulse_rate", "temperature"}
+    assert {s["slug"] for s in manifest["signals"]} == {
+        "eda", "pulse_rate", "temperature",
+        "report_wearing_detection", "report_sleep", "report_seizure", "report_6mwt",
+    }
     assert len(_signal(manifest, "eda")["files"]) == 2
 
 
