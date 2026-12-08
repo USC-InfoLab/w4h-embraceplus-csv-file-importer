@@ -51,7 +51,7 @@ def test_slow_raw_streams_from_avro(tmp_path, capsys):
     dest, manifest = _plan(tmp_path)
     out = capsys.readouterr().out
     assert "raw Avro: read 1 file(s)" in out
-    assert "not loaded (too large for the database): pulse wave (BVP) 1,920, accelerometer 1,920, gyroscope 1,920" in out
+    assert "not loaded (not chosen for this import): pulse wave (BVP) 1,920, accelerometer 1,920, gyroscope 1,920" in out
     peaks = _sig(manifest, "raw_systolic_peaks")
     assert peaks["matched_shape"] == "embrace_raw_systolic_peaks"
     assert peaks["geomts_mapping"]["time"] == {"column": "timestamp_iso", "zone": "UTC"}
@@ -71,3 +71,53 @@ def test_slow_raw_streams_from_avro(tmp_path, capsys):
         client = FakeClient()
         import_signal(client, "ds", _sig(manifest, slug), dest, mode="replace")
         assert sum(len(p["rows"]) for _, p in client.imports) == n, slug
+
+
+def test_fast_streams_load_in_physical_units_when_chosen(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("W4H_OPTION_RAW_ACCELEROMETER", "1")
+    monkeypatch.setenv("W4H_OPTION_RAW_GYROSCOPE", "true")
+    monkeypatch.setenv("W4H_OPTION_RAW_BVP", "1")
+    dest, manifest = _plan(tmp_path)
+    out = capsys.readouterr().out
+    assert "accelerometer 1,920" in out and "not loaded" not in out
+    assert reconcile_manifest(manifest)["errors"] == []
+
+    acc = _sig(manifest, "raw_accelerometer")
+    assert acc["matched_shape"] == "embrace_raw_accelerometer"
+    assert [(v["name"], v.get("unit")) for v in acc["geomts_mapping"]["values"]] == [
+        ("x_g", "g"), ("y_g", "g"), ("z_g", "g"),
+    ]
+    assert "imuParams: counts -32768…32767 → -16…16 g" in acc["description"]
+    client = FakeClient()
+    import_signal(client, "ds", acc, dest, mode="replace")
+    rows = [r for _, p in client.imports for r in p["rows"]]
+    assert len(rows) == 1920
+    # 2048 counts on a ±16 g range is 1 g (gravity on a watch lying flat).
+    assert abs(float(rows[0]["z_g"]) - 1.0) < 1e-3
+    assert rows[1]["timestamp_iso"] == "2026-10-08T00:00:00.015625Z"
+
+    gyro = _sig(manifest, "raw_gyroscope")
+    assert [v.get("unit") for v in gyro["geomts_mapping"]["values"]] == ["°/s"] * 3
+    assert "°/s" in gyro["description"]
+    bvp = _sig(manifest, "raw_bvp")
+    client = FakeClient()
+    import_signal(client, "ds", bvp, dest, mode="replace")
+    assert sum(len(p["rows"]) for _, p in client.imports) == 1920
+
+
+def test_fast_streams_need_imu_params(tmp_path):
+    from w4h_embraceplus_csv_file_importer.raw_avro import _write_fast, imu_scale
+
+    assert imu_scale(None) is None
+    assert imu_scale({"physicalMin": -16, "physicalMax": 16, "digitalMin": 5, "digitalMax": 5}) is None
+    summary = {"rows": {"accelerometer": 0}, "imu": {}, "unscaled": {}}
+    block = {"timestampStart": 0, "samplingFrequency": 64.0, "x": [1], "y": [1], "z": [1]}
+    _write_fast(None, "accelerometer", block, "p", summary)
+    assert summary["unscaled"] == {"accelerometer": 1} and summary["rows"]["accelerometer"] == 0
+
+
+def test_fast_streams_off_by_default(monkeypatch):
+    from w4h_embraceplus_csv_file_importer.raw_avro import fast_streams_from_env
+
+    assert fast_streams_from_env({}) == set()
+    assert fast_streams_from_env({"W4H_OPTION_RAW_BVP": "1", "W4H_OPTION_RAW_GYROSCOPE": "0"}) == {"bvp"}

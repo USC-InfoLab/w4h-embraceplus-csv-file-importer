@@ -169,6 +169,29 @@ SHAPES: dict[str, dict] = {
 }
 
 
+# Raw streams from the Avro recordings (raw_avro.py): full speed, no fixed sampling interval.
+_RAW_URL = _MANUAL
+_RAW = {
+    "embrace_raw_eda": ("EmbracePlus skin conductance (EDA) at full speed (4 Hz), from the raw Avro recordings.",
+                        {"edausiemens": {"name": "eda_usiemens", "description": "Skin conductance", "unit": "µS"}}),
+    "embrace_raw_temperature": ("EmbracePlus skin temperature at full speed (1 Hz), from the raw Avro recordings.",
+                                {"temperaturecelsius": {"name": "temperature_celsius", "description": "Skin temperature", "unit": "°C"}}),
+    "embrace_raw_steps": ("EmbracePlus steps in each sampling interval, from the raw Avro recordings.",
+                          {"steps": {"name": "steps", "description": "Steps in the interval", "unit": "steps"}}),
+    "embrace_raw_systolic_peaks": ("EmbracePlus heartbeats (systolic peaks) with the time since the previous beat, from the raw Avro recordings.",
+                                   {"ibims": {"name": "ibi_ms", "description": "Inter-beat interval (empty for the first beat of a recording)", "unit": "ms"}}),
+    "embrace_raw_tags": ("EmbracePlus button presses (tags), from the raw Avro recordings.", {}),
+    "embrace_raw_accelerometer": ("EmbracePlus accelerometer at full speed (64 Hz), in g, from the raw Avro recordings.", {
+        f"{a}g": {"name": f"{a}_g", "description": f"Acceleration, {a.upper()} axis", "unit": "g"} for a in "xyz"}),
+    "embrace_raw_gyroscope": ("EmbracePlus gyroscope at full speed (64 Hz), in degrees per second, from the raw Avro recordings.", {
+        f"{a}dps": {"name": f"{a}_dps", "description": f"Angular velocity, {a.upper()} axis", "unit": "°/s"} for a in "xyz"}),
+    "embrace_raw_bvp": ("EmbracePlus pulse wave (BVP, the optical sensor's photoplethysmogram) at full speed (64 Hz), from the raw Avro recordings.",
+                        {"bvp": {"name": "bvp", "description": "Blood volume pulse (sensor units)"}}),
+}
+for _name, (_desc, _values) in _RAW.items():
+    SHAPES[_name] = {"description": _desc, "source_url": _RAW_URL, "columns": _COLUMNS, "values": _values}
+
+
 def apply_catalog(manifest: dict) -> None:
     """Fill empty title/description/units from the catalog, in place."""
     if not manifest.get("title"):

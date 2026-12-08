@@ -7,6 +7,7 @@ from typing import Iterator
 
 from .client import W4HClient
 from .config import SOURCE_NAME, TABLE_PREFIX
+from .contribution import import_batch_fields
 from .mapping import subject_label
 from .shapes import keep_row
 
@@ -85,6 +86,7 @@ def import_signal(
     csv_path: Path | None = None,
     signal_index: int = 1,
     signal_count: int = 1,
+    import_from: str = "files",
 ) -> dict:
     slug = signal["slug"]
     paths = [csv_path] if csv_path else [_resolve_csv(data_dir, name) for name in _signal_files(signal)]
@@ -126,6 +128,7 @@ def import_signal(
                 "description": signal.get("description", ""),
                 "source_name": SOURCE_NAME,
                 "source_url": signal.get("source_url"),
+                **import_batch_fields(import_from),
                 "rows": chunk,
             }
             first_chunk = False
@@ -164,12 +167,14 @@ def import_signal(
 
 
 def import_all(
-    client: W4HClient, dataset_id: str, manifest: dict, data_dir: Path, mode: str = "append"
+    client: W4HClient, dataset_id: str, manifest: dict, data_dir: Path, mode: str = "append",
+    import_from: str = "files",
 ) -> list[dict]:
     signals = manifest.get("signals", [])
     return [
         import_signal(
-            client, dataset_id, signal, data_dir, mode=mode, signal_index=i, signal_count=len(signals)
+            client, dataset_id, signal, data_dir, mode=mode, signal_index=i, signal_count=len(signals),
+            import_from=import_from,
         )
         for i, signal in enumerate(signals, start=1)
     ]

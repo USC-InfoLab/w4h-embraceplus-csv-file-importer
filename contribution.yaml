@@ -34,6 +34,8 @@ inputs:
     # What the files are (shown under Recognized). Packaging (zip vs folder) stays in the drop zone.
     summary: Empatica EmbracePlus Cloud download (not the E4) with per-minute biomarkers, reports and raw recordings.
     note: Every participant and day loads into {dataset}. Pulse rate, EDA, temperature and the other per-minute biomarkers each become one table, and so does each Empatica report (wear time, sleep, activity and the rest).
+    docs_url: https://manuals.empatica.com/ehmp/careportal/data_access/v2.7/en.pdf
+    docs_label: Empatica Data Access
     drop_label: Drop zip files or a folder
     files_button: Choose zip files
     folder_button: Choose folder
@@ -66,6 +68,34 @@ inputs:
     optional_files:
       - match: ["*.avro"]
         label: Raw sensor recordings (Avro)
-        why: The watch's raw recordings, one file for about every 30 minutes of wear (Avro is a compressed file format). The files above already give one value per minute. Ticking this adds the full-speed versions of five signals, each in its own table — every heartbeat (with the time between beats), skin conductance (EDA, 4 values a second), skin temperature, steps and button presses. The pulse wave, accelerometer and gyroscope in these files are not loaded; they are millions of values per participant per day.
+        why: The watch's raw recordings, one file for about every 30 minutes of wear (Avro is a compressed file format). The files above already give one value per minute. Ticking this adds the full-speed versions of five signals, each in its own table — every heartbeat (with the time between beats), skin conductance (EDA, 4 values a second), skin temperature, steps and button presses. The pulse wave, accelerometer and gyroscope are millions of values per participant per day, so choose them below only if your analysis needs them at full resolution.
+        docs_url: https://manuals.empatica.com/ehmp/careportal/data_access/v2.7/en.pdf
+        docs_label: Empatica raw data (Avro)
     outside_include: Only the per-minute biomarker files (under aggregated_per_minute) and the reports are loaded.
     empty: Drop the zip files, or choose the folder that contains the biomarker CSVs.
+
+# Choices for one import, shown under "Raw sensor recordings (Avro)" in the import dialog
+# (w4h-api lib/contribution-inputs.js). The run gets each as W4H_OPTION_<KEY>=1|0.
+# Off by default: each adds about 115,000 rows per 30-minute recording.
+options:
+  - key: raw_accelerometer
+    type: boolean
+    default: false
+    requires: "*.avro"
+    label: Accelerometer at full resolution (64 Hz, in g)
+    help: X, Y and Z acceleration for every sample, converted from the watch's counts to g with the file's imuParams. The per-minute files already include movement (accelerometer standard deviation, activity counts).
+    rows_per_file: 115200
+  - key: raw_gyroscope
+    type: boolean
+    default: false
+    requires: "*.avro"
+    label: Gyroscope at full resolution (64 Hz, in °/s)
+    help: X, Y and Z rotation speed for every sample, converted from counts to degrees per second with the file's imuParams.
+    rows_per_file: 115200
+  - key: raw_bvp
+    type: boolean
+    default: false
+    requires: "*.avro"
+    label: Pulse wave (BVP) at full resolution (64 Hz)
+    help: The optical sensor's pulse waveform, in the sensor's own units. Heartbeat times are loaded already from the recordings; choose this only to reanalyze the waveform.
+    rows_per_file: 115200

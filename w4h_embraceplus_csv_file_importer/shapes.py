@@ -135,7 +135,7 @@ REPORT_SHAPES: dict[str, dict] = {
     "6mwt": {"any": {"6mwtstarttimeiso"}, "time": "6mwtstarttimeiso"},
 }
 
-# Slow raw streams written from Avro by raw_avro.py into ``_w4h_raw/<stream>.csv``.
+# Raw streams written from Avro by raw_avro.py into ``_w4h_raw/<stream>.csv``.
 RAW_DIR = "_w4h_raw"
 RAW_SHAPES = {
     "raw_eda": {"edausiemens"},
@@ -143,6 +143,10 @@ RAW_SHAPES = {
     "raw_steps": {"steps"},
     "raw_systolic_peaks": {"ibims"},
     "raw_tags": {"tag"},
+    # Fast streams, written only when the run chose them (raw_avro.FAST_OUTPUT).
+    "raw_accelerometer": {"xg"},
+    "raw_gyroscope": {"xdps"},
+    "raw_bvp": {"bvp"},
 }
 
 

@@ -17,7 +17,7 @@ Repo: **`w4h-embraceplus-csv-file-importer`**. CLI: `w4h-embraceplus-csv-file-im
 | Device | **EmbracePlus** | Empatica **E4** |
 | Source | Empatica Cloud / S3 dump | E4 Connect ZIP or headered research CSVs |
 | Files | Headered `*_eda.csv`, `*_pulse-rate.csv`, … under `aggregated_per_minute` | Headerless `ACC.csv` (unix t0 + Hz) |
-| Raw recordings | Avro (`raw_data/`): heartbeat times, EDA, temperature, steps and tags load; pulse wave, accelerometer and gyroscope do not | E4 Connect channel CSVs |
+| Raw recordings | Avro (`raw_data/`): heartbeat times, EDA, temperature, steps and tags load; pulse wave, accelerometer and gyroscope load only if chosen | E4 Connect channel CSVs |
 
 How people get these files: Empatica shares S3 access keys; you sync `v2/<org>/<study>/<site>/`. That layout is the standard Cloud hierarchy, not a rearranged export.
 
@@ -38,7 +38,17 @@ participant_data/
 
 **Reports** (`reports/<type>/<weekly|daily>/…-report.csv`) load too, one table per report: `report_wearing_detection` (minutes worn per day), `report_sleep`, `report_actigraphy`, `report_health_metrics`, `report_gait_features`, `report_extended_actigraphy`, `report_seizure`, `report_autonomic_arousal`, `report_6mwt`. Daily reports use their date as the time axis; event reports use the event time.
 
-**Raw Avro** (`<participant>/raw_data/v6/*.avro`, one file per ~30 minutes of wear) is optional in the app (a checkbox, with the upload size; one load is at most 1 GB). From each file the importer writes the slow streams to `_w4h_raw/raw_*.csv` next to the data and loads them: `raw_eda`, `raw_temperature`, `raw_steps`, `raw_systolic_peaks` (beat time plus `ibi_ms`, the interval to the previous beat in the same file) and `raw_tags`. It prints how many pulse wave, accelerometer and gyroscope samples it left out; at tens of samples per second those are millions of rows per participant per day.
+**Raw Avro** (`<participant>/raw_data/v6/*.avro`, one file per ~30 minutes of wear) is optional in the app (a checkbox, with the upload size; one load is at most 1 GB). From each file the importer writes the slow streams to `_w4h_raw/raw_*.csv` next to the data and loads them: `raw_eda`, `raw_temperature`, `raw_steps`, `raw_systolic_peaks` (beat time plus `ibi_ms`, the interval to the previous beat in the same file) and `raw_tags`. The pulse wave, accelerometer and gyroscope run at 64 Hz (about 115,000 rows per sensor per file), so each is a choice, off by default:
+
+| Choice (`contribution.yaml` `options:`) | Environment variable | Table | Values |
+|---|---|---|---|
+| Accelerometer at full resolution | `W4H_OPTION_RAW_ACCELEROMETER=1` | `raw_accelerometer` | `x_g`, `y_g`, `z_g` in g |
+| Gyroscope at full resolution | `W4H_OPTION_RAW_GYROSCOPE=1` | `raw_gyroscope` | `x_dps`, `y_dps`, `z_dps` in °/s |
+| Pulse wave (BVP) at full resolution | `W4H_OPTION_RAW_BVP=1` | `raw_bvp` | `bvp`, sensor units |
+
+The app's import dialog shows these choices once the raw Avro files are included; on the command line set the variables yourself. Without them, the importer prints how many samples it left out.
+
+The watch stores motion as integer counts. The importer converts them with the file's `imuParams`: `physical = physicalMin + (count − digitalMin) × (physicalMax − physicalMin) / (digitalMax − digitalMin)`. It writes the parameters it used to `_w4h_raw/imu_params.json` and quotes them in the table description. A block without `imuParams` is not loaded, and the run log says so. Need a different rate or a resampled table? Resample after loading, or adapt this importer and declare your own `options:`.
 
 `metadata/` (settings changes, demographics) is not loaded.
 

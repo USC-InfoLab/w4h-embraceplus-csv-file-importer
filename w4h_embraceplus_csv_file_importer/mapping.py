@@ -284,7 +284,12 @@ def plan_files(csv_files: list[Path], data_dir: Path | None = None) -> dict:
     empty = [p["name"] for p in profiles if not p["headers"]]
     if empty:
         raise ValueError(f"Empty or headerless CSV file(s): {', '.join(empty)}")
-    return build_manifest(profiles)
+    manifest = build_manifest(profiles)
+    if data_dir:
+        from .raw_avro import apply_imu_notes
+
+        apply_imu_notes(manifest, data_dir)
+    return manifest
 
 
 def plan_directory(data_dir: Path) -> dict:
